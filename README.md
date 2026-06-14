@@ -10,6 +10,7 @@ Aarogya is a modern Android application designed to provide instant medical symp
  * **Edge-to-Edge Design:** Fully compatible with modern Android "Edge-to-Edge" display standards for an immersive experience.
 ## 🛠️ Tech Stack
  * **Language:** Java
+ * **Cloud Services:** Firebase
  * **Networking:** Retrofit 2 & OkHttp 3
  * **AI Engine:** Groq API (Llama 3.3-70b-versatile)
  * **UI Components:** RecyclerView, ConstraintLayout, Material Design 3
