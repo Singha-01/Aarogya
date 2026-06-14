@@ -8,10 +8,10 @@
             <InsightsFilterSettings>
               <option name="connection">
                 <ConnectionSetting>
-                  <option name="appId" value="PLACEHOLDER" />
-                  <option name="mobileSdkAppId" value="" />
-                  <option name="projectId" value="" />
-                  <option name="projectNumber" value="" />
+                  <option name="appId" value="com.techiguru.FP.aarogya" />
+                  <option name="mobileSdkAppId" value="1:939273221651:android:837ab4727a1e1da240b1e6" />
+                  <option name="projectId" value="aarogya-c41fc" />
+                  <option name="projectNumber" value="939273221651" />
                 </ConnectionSetting>
               </option>
               <option name="signal" value="SIGNAL_UNSPECIFIED" />

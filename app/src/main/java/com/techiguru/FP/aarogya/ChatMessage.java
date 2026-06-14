@@ -7,6 +7,10 @@ public class ChatMessage {
     private String content;
     private int type;
 
+    public ChatMessage() {
+        // Required for Firebase
+    }
+
     public ChatMessage(String content, int type) {
         this.content = content;
         this.type = type;

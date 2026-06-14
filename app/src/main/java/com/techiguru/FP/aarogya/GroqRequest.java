@@ -13,11 +13,37 @@ public class GroqRequest {
 
     public static class Message {
         public String role;
-        public String content;
+        public Object content;
 
-        public Message(String role, String content) {
+        public Message(String role, Object content) {
             this.role = role;
             this.content = content;
+        }
+    }
+
+    public static class ContentItem {
+        public String type;
+        public String text;
+        public ImageUrl image_url;
+
+        public ContentItem(String text) {
+            this.type = "text";
+            this.text = text;
+        }
+
+        public ContentItem(String imageUrl, String detail) {
+            this.type = "image_url";
+            this.image_url = new ImageUrl(imageUrl, detail);
+        }
+
+        public static class ImageUrl {
+            public String url;
+            public String detail;
+
+            public ImageUrl(String url, String detail) {
+                this.url = url;
+                this.detail = detail;
+            }
         }
     }
 }

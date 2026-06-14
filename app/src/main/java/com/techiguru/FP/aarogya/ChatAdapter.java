@@ -11,15 +11,16 @@ import java.util.List;
 
 public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     private List<ChatMessage> messages;
-    private OnSpeakListener speakListener;
+    private OnChatActionListener actionListener;
 
-    public interface OnSpeakListener {
+    public interface OnChatActionListener {
         void onSpeak(String text);
+        void onCallAmbulance();
     }
 
-    public ChatAdapter(List<ChatMessage> messages, OnSpeakListener speakListener) {
+    public ChatAdapter(List<ChatMessage> messages, OnChatActionListener actionListener) {
         this.messages = messages;
-        this.speakListener = speakListener;
+        this.actionListener = actionListener;
     }
 
     @Override
@@ -47,11 +48,25 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         } else if (holder instanceof AiViewHolder) {
             AiViewHolder aiHolder = (AiViewHolder) holder;
             aiHolder.tvMessage.setText(message.getContent());
+            
             aiHolder.btnSpeak.setOnClickListener(v -> {
-                if (speakListener != null) {
-                    speakListener.onSpeak(message.getContent());
+                if (actionListener != null) {
+                    actionListener.onSpeak(message.getContent());
                 }
             });
+
+            // Show ambulance button only if content contains "URGENCY: HIGH"
+            if (message.getContent().toUpperCase().contains("URGENCY: HIGH")) {
+                aiHolder.btnAmbulance.setVisibility(View.VISIBLE);
+                aiHolder.btnAmbulance.setOnClickListener(v -> {
+                    if (actionListener != null) {
+                        actionListener.onCallAmbulance();
+                    }
+                });
+            } else {
+                aiHolder.btnAmbulance.setVisibility(View.GONE);
+            }
+
             // Logic to show data card can be added here based on message content
             aiHolder.llDataCard.setVisibility(View.GONE);
         }
@@ -73,11 +88,13 @@ public class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     static class AiViewHolder extends RecyclerView.ViewHolder {
         TextView tvMessage;
         ImageButton btnSpeak;
+        com.google.android.material.button.MaterialButton btnAmbulance;
         View llDataCard;
         AiViewHolder(View itemView) {
             super(itemView);
             tvMessage = itemView.findViewById(R.id.tv_message);
             btnSpeak = itemView.findViewById(R.id.btn_speak);
+            btnAmbulance = itemView.findViewById(R.id.btn_ambulance);
             llDataCard = itemView.findViewById(R.id.ll_data_card);
         }
     }

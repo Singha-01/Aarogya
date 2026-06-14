@@ -37,6 +37,19 @@
             android:src="@android:drawable/ic_lock_silent_mode_off"
             app:tint="@color/primary" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_ambulance"
+            style="@style/Widget.Material3.Button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Call Ambulance"
+            android:textColor="@color/white"
+            android:visibility="gone"
+            app:backgroundTint="@color/error"
+            app:icon="@android:drawable/ic_menu_call"
+            app:iconTint="@color/white" />
+
         <!-- Optional Data Card (Hidden by default) -->
         <LinearLayout
             android:id="@+id/ll_data_card"
