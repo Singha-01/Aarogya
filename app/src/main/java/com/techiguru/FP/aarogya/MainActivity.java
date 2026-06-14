@@ -24,6 +24,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ProgressBar;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
@@ -37,6 +38,7 @@ import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -91,6 +93,8 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
     private Uri cameraImageUri;
     private DatabaseReference mDatabase;
     private String userId;
+    private String currentSessionId;
+    private DrawerLayout drawerLayout;
 
     private FrameLayout flAttachmentPreview;
     private ImageView ivPreview;
@@ -146,16 +150,19 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         flAttachmentPreview = findViewById(R.id.fl_attachment_preview);
         ivPreview = findViewById(R.id.iv_preview);
         btnRemoveAttachment = findViewById(R.id.btn_remove_attachment);
+        drawerLayout = findViewById(R.id.drawer_layout);
 
         FirebaseAuth mAuth = FirebaseAuth.getInstance();
         if (mAuth.getCurrentUser() != null) {
             userId = mAuth.getCurrentUser().getUid();
-            mDatabase = FirebaseDatabase.getInstance("https://aarogya-c41fc-default-rtdb.firebaseio.com/").getReference().child("users").child(userId).child("chat_history");
+            currentSessionId = String.valueOf(System.currentTimeMillis());
+            mDatabase = FirebaseDatabase.getInstance("https://aarogya-c41fc-default-rtdb.firebaseio.com/").getReference().child("users").child(userId);
         }
 
         setupRecyclerView();
         initializeSystemPrompt();
-        loadChatHistory();
+        loadActiveSession();
+        loadHistoryList();
         PDFBoxResourceLoader.init(getApplicationContext());
 
         OkHttpClient okHttpClient = new OkHttpClient.Builder()
@@ -191,7 +198,11 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         btnVoice.setOnClickListener(v -> startVoiceInput());
         btnAddFile.setOnClickListener(v -> showAttachmentMenu());
         btnRemoveAttachment.setOnClickListener(v -> removeAttachment());
-        btnMenu.setOnClickListener(v -> resetTriage());
+        btnMenu.setOnClickListener(v -> drawerLayout.openDrawer(androidx.core.view.GravityCompat.START));
+        findViewById(R.id.btn_new_chat).setOnClickListener(v -> {
+            resetTriage();
+            drawerLayout.closeDrawers();
+        });
         cvProfile.setOnClickListener(v -> logout());
     }
 
@@ -397,18 +408,38 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
         finish();
     }
 
-    private void loadChatHistory() {
+    private void loadActiveSession() {
         if (mDatabase == null) return;
+        
+        mDatabase.child("active_session_id").addListenerForSingleValueEvent(new ValueEventListener() {
+            @Override
+            public void onDataChange(@NonNull DataSnapshot snapshot) {
+                if (snapshot.exists()) {
+                    currentSessionId = snapshot.getValue(String.class);
+                } else {
+                    currentSessionId = String.valueOf(System.currentTimeMillis());
+                    mDatabase.child("active_session_id").setValue(currentSessionId);
+                }
+                loadChatMessages(currentSessionId);
+            }
 
-        mDatabase.addListenerForSingleValueEvent(new ValueEventListener() {
+            @Override
+            public void onCancelled(@NonNull DatabaseError error) {}
+        });
+    }
+
+    private void loadChatMessages(String sessionId) {
+        mDatabase.child("sessions").child(sessionId).child("messages").addListenerForSingleValueEvent(new ValueEventListener() {
             @Override
             public void onDataChange(@NonNull DataSnapshot snapshot) {
                 chatMessages.clear();
+                conversationHistory.clear();
+                initializeSystemPrompt();
+                
                 for (DataSnapshot data : snapshot.getChildren()) {
                     ChatMessage msg = data.getValue(ChatMessage.class);
                     if (msg != null) {
                         chatMessages.add(msg);
-                        // Also populate history for AI context
                         String role = (msg.getType() == ChatMessage.TYPE_USER) ? "user" : "assistant";
                         conversationHistory.add(new GroqRequest.Message(role, msg.getContent()));
                     }
@@ -417,19 +448,67 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
                 if (!chatMessages.isEmpty()) {
                     rvChat.smoothScrollToPosition(chatMessages.size() - 1);
                     llWelcome.setVisibility(View.GONE);
+                } else {
+                    llWelcome.setVisibility(View.VISIBLE);
                 }
             }
 
             @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                Toast.makeText(MainActivity.this, "Failed to load history", Toast.LENGTH_SHORT).show();
+            public void onCancelled(@NonNull DatabaseError error) {}
+        });
+    }
+
+    private void loadHistoryList() {
+        RecyclerView rvHistory = findViewById(R.id.rv_history);
+        List<SessionItem> sessions = new ArrayList<>();
+        HistoryAdapter historyAdapter = new HistoryAdapter(sessions, sessionId -> {
+            currentSessionId = sessionId;
+            mDatabase.child("active_session_id").setValue(sessionId);
+            removeAttachment();
+            loadChatMessages(sessionId);
+            drawerLayout.closeDrawers();
+        });
+        rvHistory.setLayoutManager(new LinearLayoutManager(this));
+        rvHistory.setAdapter(historyAdapter);
+
+        mDatabase.child("sessions").addValueEventListener(new ValueEventListener() {
+            @Override
+            public void onDataChange(@NonNull DataSnapshot snapshot) {
+                sessions.clear();
+                for (DataSnapshot data : snapshot.getChildren()) {
+                    String id = data.getKey();
+                    String title = data.child("title").getValue(String.class);
+                    if (title == null) title = "New Chat";
+                    sessions.add(new SessionItem(id, title));
+                }
+                java.util.Collections.reverse(sessions);
+                historyAdapter.notifyDataSetChanged();
             }
+
+            @Override
+            public void onCancelled(@NonNull DatabaseError error) {}
         });
     }
 
     private void saveMessageToFirebase(ChatMessage message) {
-        if (mDatabase != null) {
-            mDatabase.push().setValue(message);
+        if (mDatabase != null && currentSessionId != null) {
+            DatabaseReference sessionRef = mDatabase.child("sessions").child(currentSessionId);
+            sessionRef.child("messages").push().setValue(message);
+            
+            if (message.getType() == ChatMessage.TYPE_USER) {
+                sessionRef.child("title").addListenerForSingleValueEvent(new ValueEventListener() {
+                    @Override
+                    public void onDataChange(@NonNull DataSnapshot snapshot) {
+                        if (!snapshot.exists()) {
+                            String title = message.getContent();
+                            if (title.length() > 30) title = title.substring(0, 27) + "...";
+                            sessionRef.child("title").setValue(title);
+                        }
+                    }
+                    @Override
+                    public void onCancelled(@NonNull DatabaseError error) {}
+                });
+            }
         }
     }
 
@@ -456,14 +535,48 @@ public class MainActivity extends AppCompatActivity implements TextToSpeech.OnIn
 
     private void resetTriage() {
         if (tts != null) tts.stop();
-        if (mDatabase != null) mDatabase.removeValue();
+        currentSessionId = String.valueOf(System.currentTimeMillis());
+        if (mDatabase != null) mDatabase.child("active_session_id").setValue(currentSessionId);
+        
         initializeSystemPrompt();
         chatMessages.clear();
         chatAdapter.notifyDataSetChanged();
         llWelcome.setVisibility(View.VISIBLE);
         etSymptoms.setText("");
         removeAttachment();
-        Toast.makeText(this, "Triage session reset", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "New chat started", Toast.LENGTH_SHORT).show();
+    }
+
+    // Helper classes for history
+    static class SessionItem {
+        String id, title;
+        SessionItem(String id, String title) { this.id = id; this.title = title; }
+    }
+
+    static class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.ViewHolder> {
+        List<SessionItem> items;
+        java.util.function.Consumer<String> listener;
+        HistoryAdapter(List<SessionItem> items, java.util.function.Consumer<String> listener) {
+            this.items = items;
+            this.listener = listener;
+        }
+        @NonNull @Override public ViewHolder onCreateViewHolder(@NonNull ViewGroup p, int vt) {
+            View v = android.view.LayoutInflater.from(p.getContext()).inflate(R.layout.item_history_session, p, false);
+            return new ViewHolder(v);
+        }
+        @Override public void onBindViewHolder(@NonNull ViewHolder h, int pos) {
+            SessionItem item = items.get(pos);
+            h.tvTitle.setText(item.title);
+            h.itemView.setOnClickListener(v -> listener.accept(item.id));
+        }
+        @Override public int getItemCount() { return items.size(); }
+        static class ViewHolder extends RecyclerView.ViewHolder {
+            TextView tvTitle;
+            ViewHolder(View v) { 
+                super(v);
+                tvTitle = v.findViewById(R.id.tv_session_title);
+            }
+        }
     }
 
     private void startVoiceInput() {

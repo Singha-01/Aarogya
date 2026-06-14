@@ -69,17 +69,15 @@ public class LoginActivity extends AppCompatActivity {
         btnGuest.setEnabled(false);
         mAuth.signInAnonymously()
                 .addOnCompleteListener(this, task -> {
-                    if (success(task.isSuccessful())) {
+                    btnGuest.setEnabled(true);
+                    if (task.isSuccessful()) {
                         navigateToChat();
                     } else {
-                        btnGuest.setEnabled(true);
-                        Toast.makeText(LoginActivity.this, "Authentication failed.", Toast.LENGTH_SHORT).show();
+                        String error = "Authentication failed: " + (task.getException() != null ? task.getException().getMessage() : "Unknown error");
+                        Toast.makeText(LoginActivity.this, error, Toast.LENGTH_LONG).show();
+                        android.util.Log.e("AarogyaAuth", error);
                     }
                 });
-    }
-
-    private boolean success(boolean isSuccessful) {
-        return isSuccessful;
     }
 
     private void navigateToChat() {
